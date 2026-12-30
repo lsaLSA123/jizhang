@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>我的记账本</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", system-ui, sans-serif; background: #f4f6f9; color: #24292f; padding-bottom: 60px; }
+  header { background: #1f6feb; color: #fff; padding: 18px 24px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { border: none; border-radius: 8px; padding: 8px 14px; font-size: 14px; cursor: pointer; background: rgba(255,255,255,.16); color: #fff; }
+  button:hover { background: rgba(255,255,255,.28); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  #dropzone { border: 2px dashed #9ec3f7; border-radius: 12px; background: #fff; padding: 28px 16px; text-align: center; color: #57606a; font-size: 15px; margin-bottom: 16px; cursor: pointer; }
+  #dropzone.drag { border-color: #1f6feb; background: #eaf2fe; }
+  #dropzone .small { font-size: 12px; color: #8b949e; margin-top: 6px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(27,31,36,.08); }
+  .card .label { font-size: 12px; color: #57606a; margin-bottom: 4px; }
+  .card .value { font-size: 22px; font-weight: 700; }
+  .value.exp { color: #d1242f; } .value.inc { color: #1a7f37; }
+  .panel { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(27,31,36,.08); }
+  .panel h2 { font-size: 15px; margin-bottom: 12px; color: #1f2328; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .catrow { display: flex; align-items: center; gap: 10px; margin: 7px 0; cursor: pointer; }
+  .catrow:hover { background: #f6f8fa; border-radius: 6px; }
+  .catrow .cname { width: 96px; font-size: 13px; flex-shrink: 0; }
+  .catrow .bar { flex: 1; height: 18px; background: #eef2f6; border-radius: 9px; overflow: hidden; }
+  .catrow .bar i { display: block; height: 100%; background: linear-gradient(90deg,#4c8dff,#1f6feb); }
+  .catrow .amt { width: 110px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .budgetline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .budgetline input { width: 90px; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 14px; }
+  .pbar { flex: 1; min-width: 180px; height: 14px; background: #eef2f6; border-radius: 7px; overflow: hidden; }
+  .pbar i { display: block; height: 100%; background: #1a7f37; }
+  .pbar i.warn { background: #d29922; } .pbar i.over { background: #d1242f; }
+  .daily { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin-top: 8px; }
+  .daily .d { flex: 1; background: #9ec3f7; border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+  .daily .d:hover { background: #1f6feb; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #eef1f4; white-space: nowrap; }
+  th { color: #57606a; font-weight: 500; font-size: 12px; }
+  td.desc { white-space: normal; max-width: 320px; }
+  td.amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  tr.exp td.amt { color: #d1242f; } tr.inc td.amt { color: #1a7f37; } tr.neu td { color: #8b949e; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; margin-left: 6px; background: #eef2f6; color: #57606a; }
+  .tag.src-alipay { background: #e7f1ff; color: #0969da; }
+  .tag.src-wechat { background: #e6f7ec; color: #1a7f37; }
+  .hint { font-size: 12px; color: #8b949e; margin-top: 8px; }
+  .txwrap { max-height: 480px; overflow-y: auto; }
+  .empty { text-align: center; color: #8b949e; padding: 30px 0; font-size: 14px; }
+  select { padding: 6px 10px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 14px; background: #fff; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filters button { background: #f0f3f6; color: #57606a; font-size: 12px; padding: 5px 10px; }
+  .filters button.on { background: #1f6feb; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 我的记账本</h1>
+  <div class="btns">
+    <button onclick="document.getElementById('file').click()">导入账单 CSV</button>
+    <button onclick="exportBackup()">导出备份</button>
+    <button onclick="document.getElementById('bkfile').click()">导入备份</button>
+    <button onclick="clearAll()" style="background:rgba(255,255,255,.16)">清空数据</button>
+  </div>
+</header>
+<input type="file" id="file" accept=".csv" multiple hidden>
+<input type="file" id="bkfile" accept=".json" hidden>
+<main>
+  <div id="dropzone">
+    把支付宝 / 微信账单 CSV 拖到这里（手机上：点一下这个框，选文件即可）
+    <div class="small">支持一次导入多个文件；重复导入自动去重。数据只存在本机浏览器里，不联网、不上传。</div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="label">本月支出</div><div class="value exp" id="stExp">—</div></div>
+    <div class="card"><div class="label">本月收入</div><div class="value inc" id="stInc">—</div></div>
+    <div class="card"><div class="label">支出笔数</div><div class="value" id="stCnt">—</div></div>
+    <div class="card"><div class="label">统计月份</div><div class="value"><select id="monthSel"></select></div></div>
+  </div>
+
+  <div class="panel">
+    <h2>预算</h2>
+    <div class="budgetline">
+      <span style="font-size:14px">本月预算 ¥</span><input type="number" id="budgetInp" min="0" step="50" onchange="saveBudget()">
+      <div class="pbar"><i id="budgetBar" style="width:0"></i></div>
+      <span id="budgetTxt" style="font-size:13px;color:#57606a">未设置</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>分类支出 <span class="tag" id="catFilterTag" style="display:none"></span></h2>
+    <div id="cats"></div>
+    <div class="hint">提示：校园卡充值算一个独立分类（钱先充进卡里，具体吃掉多少要校园卡账单才知道）。</div>
+  </div>
+
+  <div class="panel" id="dailyPanel">
+    <h2>每日支出</h2>
+    <div class="daily" id="daily"></div>
+  </div>
+
+  <div class="panel">
+    <h2>明细</h2>
+    <div class="filters">
+      <button class="on" id="f-all" onclick="setFilter('all')">全部</button>
+      <button id="f-exp" onclick="setFilter('exp')">仅支出</button>
+      <button id="f-inc" onclick="setFilter('inc')">仅收入</button>
+      <button id="f-neu" onclick="setFilter('neu')">不计收支</button>
+    </div>
+    <div class="txwrap"><table id="txTable"></table></div>
+  </div>
+</main>
+<script>
+const LS_R = 'bookkeeping_records_v1', LS_B = 'bookkeeping_budgets_v1';
+let records = JSON.parse(localStorage.getItem(LS_R) || '[]');
+let budgets  = JSON.parse(localStorage.getItem(LS_B) || '{}');
+let curFilter = 'all', curCat = null, curMonth = (new Date()).toISOString().slice(0,7);
+
+function save() { localStorage.setItem(LS_R, JSON.stringify(records)); localStorage.setItem(LS_B, JSON.stringify(budgets)); }
+
+/* ---------- 文件读取（自动识别 GBK / UTF-8） ---------- */
+function readAsText(buf) {
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buf); } catch (e) {}
+  try { return new TextDecoder('gbk').decode(buf); } catch (e) { return new TextDecoder('gbk', {fatal:false}).decode(buf); }
+}
+function handleFiles(list) {
+  const files = Array.from(list); let n = 0, done = 0;
+  files.forEach(f => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const text = readAsText(fr.result);
+      try { n += parseCSV(text); } catch (e) { alert('文件「' + f.name + '」解析失败：' + e.message); }
+      if (++done === files.length) { save(); renderAll(); alert('导入完成：新增 ' + n + ' 条记录' + (records.length ? '，当前共 ' + records.length + ' 条' : '')); }
+    };
+    fr.readAsArrayBuffer(f);
+  });
+}
+document.getElementById('file').onchange = e => { handleFiles(e.target.files); e.target.value = ''; };
+document.getElementById('bkfile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const j = JSON.parse(fr.result);
+      const keys = new Set(records.map(r => r.k));
+      let n = 0;
+      (j.records || []).forEach(r => { if (!keys.has(r.k)) { records.push(r); n++; } });
+      budgets = Object.assign(budgets, j.budgets || {});
+      save(); renderAll(); alert('备份导入完成：新增 ' + n + ' 条');
+    } catch (err) { alert('备份文件格式不对：' + err.message); }
+  };
+  fr.readAsText(f); e.target.value = '';
+};
+const dz = document.getElementById('dropzone');
+dz.onclick = () => document.getElementById('file').click();
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+dz.ondragleave = () => dz.classList.remove('drag');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); handleFiles(e.dataTransfer.files); };
+
+/* ---------- CSV 解析（支付宝 / 微信） ---------- */
+function splitLine(line) {
+  const out = []; let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQ) { if (c === '"') { if (line[i+1] === '"') { cur += '"'; i++; } else inQ = false; } else cur += c; }
+    else if (c === '"') inQ = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map(s => s.replace(/\t/g, '').trim());
+}
+function num(s) { const v = parseFloat(String(s).replace(/[^0-9.\-]/g, '')); return isNaN(v) ? 0 : v; }
+
+function smartCat(rawCat, name, desc) {
+  const t = (name || '') + ' ' + (desc || '');
+  if (t.includes('一卡通') || (t.includes('校园卡'))) return '校园卡充值';
+  const map = { '餐饮美食':'餐饮', '交通出行':'交通', '教育培训':'教育', '日用百货':'日用品',
+    '家居家装':'日用五金', '服饰装扮':'服饰', '文教娱乐':'文娱', '充值缴费':'缴费',
+    '医疗健康':'医疗', '美妆个护':'日用品', '转账红包':'转账红包', '投资理财':'理财' };
+  return map[rawCat] || rawCat || '其他';
+}
+
+function parseCSV(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+  let hIdx = -1, isAlipay = false;
+  for (let i = 0; i < Math.min(lines.length, 40); i++) {
+    if (lines[i].includes('交易订单号')) { hIdx = i; isAlipay = true; break; }
+    if (lines[i].includes('交易单号')) { hIdx = i; isAlipay = false; break; }
+  }
+  if (hIdx === -1) throw new Error('没找到账单表头（不是支付宝/微信账单格式？）');
+  const H = splitLine(lines[hIdx]);
+  const idx = names => { for (const nm of names) { const p = H.indexOf(nm); if (p >= 0) return p; } return -1; };
+
+  let cTime, cCat, cName, cDesc, cDir, cAmt, cPay, cStat, cOrder;
+  if (isAlipay) {
+    cTime = idx(['交易时间']); cCat = idx(['交易分类']); cName = idx(['交易对方']); cDesc = idx(['商品说明']);
+    cDir = idx(['收/支']); cAmt = idx(['金额']); cPay = idx(['收/付款方式']); cStat = idx(['交易状态']); cOrder = idx(['交易订单号']);
+  } else {
+    cTime = idx(['交易时间']); cCat = -1; cName = idx(['交易对方']); cDesc = idx(['商品']);
+    cDir = idx(['收/支']); cAmt = idx(['金额(元)', '金额']); cPay = idx(['支付方式']); cStat = idx(['当前状态']); cOrder = idx(['交易单号']);
+  }
+
+  const keys = new Set(records.map(r => r.k));
+  let added = 0;
+  for (let i = hIdx + 1; i < lines.length; i++) {
+    const f = splitLine(lines[i]);
+    if (f.length < 8) continue;
+    const status = f[cStat] || '';
+    if (status.includes('交易关闭') || status.includes('已全额退款')) continue;   // 没花钱的不算
+    let dir = (f[cDir] || '').trim();
+    if (dir === '/') dir = '不计收支';
+    const amt = num(f[cAmt]);
+    if (dir === '支出' || dir === '收入' || dir === '不计收支') {
+      const order = f[cOrder] || (f[cTime] + f[cAmt] + i);
+      const src = isAlipay ? '支付宝' : '微信';
+      const k = src + ':' + order;
+      if (keys.has(k)) continue;
+      keys.add(k);
+      records.push({
+        k, src, time: f[cTime], cat: smartCat(f[cCat] !== undefined ? f[cCat] : '', f[cName], f[cDesc]),
+        name: f[cName] || '', desc: f[cDesc] || '', dir, amt,
+        pay: f[cPay] || '', status
+      });
+      added++;
+    }
+  }
+  return added;
+}
+
+/* ---------- 渲染 ---------- */
+const fmt = v => (v < 0 ? '-' : '') + '¥' + Math.abs(v).toFixed(2);
+
+function months() {
+  const s = new Set(records.map(r => r.time.slice(0, 7)));
+  return Array.from(s).sort().reverse();
+}
+function filtered() {
+  return records.filter(r => curMonth === 'all' || r.time.slice(0, 7) === curMonth);
+}
+function statRows() {
+  return filtered().filter(r => curFilter === 'neu' ? r.dir === '不计收支'
+    : curFilter === 'exp' ? r.dir === '支出' : curFilter === 'inc' ? r.dir === '收入' : true);
+}
+
+function renderAll() {
+  // 月份选择
+  const sel = document.getElementById('monthSel');
+  const ms = months();
+  if (!ms.includes(curMonth)) curMonth = ms[0] || curMonth;
+  sel.innerHTML = '<option value="all">全部</option>' + ms.map(m => `<option ${m === curMonth ? 'selected' : ''}>${m}</option>`).join('');
+  sel.onchange = () => { curMonth = sel.value; curCat = null; renderAll(); };
+
+  const rows = filtered();
+  const exp = rows.filter(r => r.dir === '支出'), inc = rows.filter(r => r.dir === '收入');
+  document.getElementById('stExp').textContent = fmt(exp.reduce((s, r) => s + r.amt, 0));
+  document.getElementById('stInc').textContent = fmt(inc.reduce((s, r) => s + r.amt, 0));
+  document.getElementById('stCnt').textContent = exp.length + ' 笔';
+
+  renderBudget(exp.reduce((s, r) => s + r.amt, 0));
+  renderCats(exp);
+  renderDaily(exp);
+  renderTx();
+}
+
+function renderBudget(total) {
+  const b = parseFloat(budgets[curMonth] || 0);
+  const inp = document.getElementById('budgetInp');
+  inp.value = budgets[curMonth] || '';
+  const bar = document.getElementById('budgetBar'), txt = document.getElementById('budgetTxt');
+  if (!b) { bar.style.width = '0'; txt.textContent = '未设置'; return; }
+  const pct = Math.min(100, total / b * 100);
+  bar.style.width = pct + '%';
+  bar.className = total > b ? 'over' : (pct > 80 ? 'warn' : '');
+  txt.textContent = `已花 ${fmt(total)} / ${fmt(b)}（剩 ${fmt(b - total)}）` + (total > b ? ' ⚠️ 超预算了' : '');
+}
+function saveBudget() {
+  const v = document.getElementById('budgetInp').value;
+  if (v === '') delete budgets[curMonth]; else budgets[curMonth] = parseFloat(v) || 0;
+  save(); renderAll();
+}
+
+function renderCats(exp) {
+  const by = {};
+  exp.forEach(r => by[r.cat] = (by[r.cat] || 0) + r.amt);
+  const arr = Object.entries(by).sort((a, b) => b[1] - a[1]);
+  const max = arr.length ? arr[0][1] : 0, total = arr.reduce((s, a) => s + a[1], 0);
+  const el = document.getElementById('cats');
+  const tag = document.getElementById('catFilterTag');
+  if (curCat) { tag.style.display = ''; tag.textContent = '点击分类可筛选，当前：' + curCat + '（再点一次取消）'; }
+  else tag.style.display = 'none';
+  el.innerHTML = arr.length ? arr.map(([c, v]) => `
+    <div class="catrow" onclick="toggleCat('${c.replace(/'/g, "\\'")}')">
+      <div class="cname">${c}</div>
+      <div class="bar"><i style="width:${max ? v / max * 100 : 0}%"></i></div>
+      <div class="amt">${fmt(v)} <span style="color:#8b949e">${total ? (v / total * 100).toFixed(0) : 0}%</span></div>
+    </div>`).join('') : '<div class="empty">本月还没有支出记录</div>';
+}
+function toggleCat(c) { curCat = curCat === c ? null : c; renderAll(); }
+
+function renderDaily(exp) {
+  const panel = document.getElementById('dailyPanel'), el = document.getElementById('daily');
+  if (curMonth === 'all') { panel.style.display = 'none'; return; }
+  panel.style.display = '';
+  const days = new Date(+curMonth.slice(0,4), +curMonth.slice(5,7), 0).getDate();
+  const by = {}; exp.forEach(r => { const d = +r.time.slice(8, 10); by[d] = (by[d] || 0) + r.amt; });
+  const max = Math.max(0, ...Object.values(by));
+  el.innerHTML = Array.from({length: days}, (_, i) => {
+    const d = i + 1, v = by[d] || 0;
+    return `<div class="d" title="${curMonth}-${String(d).padStart(2,'0')}：${fmt(v)}" style="height:${max ? Math.max(2, v / max * 86) : 2}px"></div>`;
+  }).join('');
+}
+
+function setFilter(f) {
+  curFilter = f;
+  ['all', 'exp', 'inc', 'neu'].forEach(x => document.getElementById('f-' + x).classList.toggle('on', x === f));
+  renderTx();
+}
+function renderTx() {
+  let rows = statRows();
+  if (curCat) rows = rows.filter(r => r.cat === curCat);
+  rows.sort((a, b) => b.time.localeCompare(a.time));
+  document.getElementById('txTable').innerHTML =
+    `<thead><tr><th>时间</th><th>分类</th><th>内容</th><th>对方</th><th>支付方式</th><th style="text-align:right">金额</th></tr></thead><tbody>` +
+    (rows.length ? rows.map(r => `<tr class="${r.dir === '支出' ? 'exp' : r.dir === '收入' ? 'inc' : 'neu'}">
+      <td>${r.time.slice(5, 16)}</td>
+      <td>${r.cat}</td>
+      <td class="desc">${r.desc || r.name}<span class="tag ${r.src === '支付宝' ? 'src-alipay' : 'src-wechat'}">${r.src}</span>${r.status !== '交易成功' && r.status !== '支付成功' ? `<span class="tag">${r.status}</span>` : ''}</td>
+      <td>${r.name}</td>
+      <td>${r.pay}</td>
+      <td class="amt">${r.dir === '收入' ? '+' : r.dir === '不计收支' ? '' : '-'}${fmt(r.amt)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty">没有符合条件的记录</td></tr>') + '</tbody>';
+}
+
+/* ---------- 备份 / 清空 ---------- */
+function exportBackup() {
+  const blob = new Blob([JSON.stringify({ records, budgets, exported: new Date().toISOString() }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '记账备份-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+}
+function clearAll() {
+  if (confirm('确定清空所有记账数据和预算设置吗？（建议先导出备份）')) {
+    records = []; budgets = {}; save(); renderAll();
+  }
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+renderAll();
+</script>
+</body>
+</html>
